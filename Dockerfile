@@ -4,6 +4,8 @@ COPY package*.json ./
 RUN npm ci
 COPY index.html ./
 COPY src ./src
+COPY scripts ./scripts
+COPY content ./content
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:alpine
