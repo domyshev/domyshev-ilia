@@ -4,6 +4,7 @@ lang: en
 title: AI changed more than my coding speed
 description: The biggest change was what I could design and build on my own, while keeping the whole system in mind.
 date: '2026-12-12'
+discussionUrl: https://lnkd.in/p/etQVUaKh
 tags: [AI, Frontend, Engineering]
 ---
 The biggest change AI has brought to my work is not so much development speed as the possibilities it has opened up for a single engineer.

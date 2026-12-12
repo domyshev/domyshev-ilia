@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadPosts } from './content.mjs';
-import { articlePath, clampReaderWidth, parseRoute } from '../src/routes.js';
+import { articlePath, clampReaderWidth, parseRoute, restoreJournalRoute } from '../src/routes.js';
 
 test('each translation has its own crawlable page and self canonical', async () => {
   const posts = await loadPosts();
@@ -40,4 +40,17 @@ test('drawer sizes leave desktop space for the journal and fit a phone', () => {
   assert.equal(clampReaderWidth(5000, 1280), 960);
   assert.equal(clampReaderWidth(120, 1280), 360);
   assert.equal(clampReaderWidth(900, 390), 390);
+});
+
+test('homepage restores language and open article, respecting explicit URLs and a closed reader', () => {
+  const home = parseRoute('/');
+  const saved = { lang: 'ru', readerOpen: 'true', articleId: 'ai-beyond-speed' };
+  const ids = ['ai-beyond-speed', 'building-mode-runner'];
+  assert.deepEqual(restoreJournalRoute(home, saved, ids), { lang: 'ru', id: 'ai-beyond-speed', explicit: true });
+  assert.deepEqual(restoreJournalRoute(home, { ...saved, readerOpen: 'false' }, ids), { lang: 'ru', id: null, explicit: false });
+  for (const path of ['/journal/en/', '/journal/en/building-mode-runner/']) {
+    assert.deepEqual(restoreJournalRoute(parseRoute(path), saved, ids), parseRoute(path));
+  }
+  assert.equal(restoreJournalRoute(home, { ...saved, articleId: 'deleted-post' }, ids).id, null);
+  assert.equal(restoreJournalRoute(home, { ...saved, lang: 'invalid' }, ids).lang, 'en');
 });

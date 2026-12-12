@@ -4,6 +4,7 @@ lang: en
 title: One place for my local development processes
 description: Why I built Mode Runner, a small macOS menu bar app for a frontend developer’s everyday workflow.
 date: '2026-12-07'
+discussionUrl: https://lnkd.in/p/ePHrJaQi
 tags: [Projects, macOS, Frontend]
 ---
 Frontend development often means running several processes at once: a development server, an API, and scripts that prepare test data. Working across multiple projects adds another layer of terminal windows and logs.

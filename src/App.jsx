@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import posts from './generated/posts.json';
-import { articlePath, clampReaderWidth, parseRoute } from './routes.js';
+import { articlePath, clampReaderWidth, parseRoute, restoreJournalRoute } from './routes.js';
 
 const name = `$$$$   $$$  $   $ $   $  $$$$ $   $ $$$$$ $   $    @@@@@ #     @@@@@  @@@ 
 $   $ $   $ $$ $$  $ $  $     $   $ $     $   $      @   #       @   @   @
@@ -22,7 +22,8 @@ function dateLabel(date, lang) {
 
 export default function App({ initialRoute = { lang: 'en', id: null, explicit: false } }) {
   const [route, setRoute] = useState(initialRoute);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true);
+  const [preferencesReady, setPreferencesReady] = useState(false);
   const [looping, setLooping] = useState(false);
   const [speed, setSpeed] = useState(18);
   const [readerWidth, setReaderWidth] = useState(580);
@@ -35,16 +36,17 @@ export default function App({ initialRoute = { lang: 'en', id: null, explicit: f
   const reader = useRef(null);
   const content = useRef(null);
   const resizeState = useRef(null);
+  const languageProgress = useRef(null);
   const lang = route.lang;
   const entries = posts.filter(post => post.lang === lang);
   const article = entries.find(post => post.id === route.id);
   const opened = Boolean(article);
 
-  function navigate(path, replace = false) {
+  function navigate(path, { replace = false, pause = true } = {}) {
     const next = parseRoute(path);
     window.history[replace ? 'replaceState' : 'pushState']({}, '', path);
     setRoute(next);
-    setPlaying(false);
+    if (pause) setPlaying(false);
     savePreference('journal.language', next.lang);
   }
   function followArticle(event, post) {
@@ -55,7 +57,9 @@ export default function App({ initialRoute = { lang: 'en', id: null, explicit: f
   function changeLanguage(event, nextLang) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    navigate(route.id ? articlePath(nextLang, route.id) : `/journal/${nextLang}/`);
+    languageProgress.current = firstGroup.current?.offsetHeight
+      ? feed.current.scrollTop / firstGroup.current.offsetHeight : 0;
+    navigate(route.id ? articlePath(nextLang, route.id) : `/journal/${nextLang}/`, { pause: false });
   }
   function latest() {
     setPlaying(false);
@@ -93,10 +97,17 @@ export default function App({ initialRoute = { lang: 'en', id: null, explicit: f
   }
 
   useEffect(() => {
-    const savedLang = readPreference('journal.language');
-    if (!initialRoute.explicit && ['en', 'ru'].includes(savedLang) && savedLang !== initialRoute.lang) {
-      setRoute(current => ({ ...current, lang: savedLang }));
+    const restored = restoreJournalRoute(initialRoute, {
+      lang: readPreference('journal.language'),
+      readerOpen: readPreference('journal.readerOpen'),
+      articleId: readPreference('journal.articleId'),
+    }, posts.map(post => post.id));
+    setRoute(restored);
+    if (!initialRoute.explicit && restored.id) {
+      window.history.replaceState({}, '', articlePath(restored.lang, restored.id));
     }
+    setPreferencesReady(true);
+    setLooping(true);
     setReaderWidth(clampReaderWidth(readPreference('journal.readerWidth'), window.innerWidth));
     setViewportWidth(window.innerWidth);
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -117,9 +128,19 @@ export default function App({ initialRoute = { lang: 'en', id: null, explicit: f
     };
   }, []);
 
-  useEffect(() => {
-    if (feed.current) feed.current.scrollTop = 0;
+  useLayoutEffect(() => {
+    if (feed.current && languageProgress.current !== null) {
+      feed.current.scrollTop = languageProgress.current * (firstGroup.current?.offsetHeight ?? 0);
+      languageProgress.current = null;
+    }
   }, [lang]);
+
+  useEffect(() => {
+    if (!preferencesReady) return;
+    savePreference('journal.language', lang);
+    savePreference('journal.readerOpen', opened);
+    if (article) savePreference('journal.articleId', article.id);
+  }, [preferencesReady, route]);
 
   useEffect(() => {
     setCopied(false);
@@ -187,6 +208,7 @@ export default function App({ initialRoute = { lang: 'en', id: null, explicit: f
 
   return (
     <div className={`site ${opened ? 'has-reader' : ''} ${resizing ? 'is-resizing' : ''}`} style={{ '--reader-width': `${readerWidth}px` }}>
+      <div className="page-surface">
       <header className="masthead">
         <h1 aria-label="Domyshev Ilia"><pre aria-hidden="true">{name}</pre></h1>
         <nav aria-label="Social links"><a href="https://github.com/domyshev">GitHub</a><a href="https://www.linkedin.com/in/domyshev-ilia/">LinkedIn</a></nav>
@@ -209,6 +231,7 @@ export default function App({ initialRoute = { lang: 'en', id: null, explicit: f
         </div>
         <footer className="journal-footer"><span>{playing ? 'The journal is moving. Interact to pause.' : 'Scroll to explore. Select an entry to read.'}</span><a href={`/journal/${lang}/`} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(`/journal/${lang}/`); latest(); } }}>All entries</a></footer>
       </main>
+      </div>
       {article && <aside className="reader" aria-label="Article reader" tabIndex={-1} ref={reader}>
         <div className="resize-handle" role="separator" aria-label="Resize article reader" aria-orientation="vertical" aria-valuemin={360} aria-valuemax={Math.max(360, viewportWidth - 320)} aria-valuenow={readerWidth} tabIndex={0} onPointerDown={beginResize} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); updateWidth(readerWidth + (event.key === 'ArrowLeft' ? 24 : -24)); } }}><span /></div>
         <div className="reader-toolbar"><div className="reader-languages"><span className="reader-label">JOURNAL</span><nav className="language-switch" aria-label="Reader article language">{['en', 'ru'].map(language => <a key={language} href={articlePath(language, article.id)} hrefLang={language} lang={language} aria-current={lang === language ? 'true' : undefined} onClick={event => changeLanguage(event, language)}>{language.toUpperCase()}</a>)}</nav></div><div><button type="button" onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button><button type="button" className="close-reader" aria-label="Close article" onClick={() => navigate(`/journal/${lang}/`)}>×</button></div></div>
@@ -217,7 +240,7 @@ export default function App({ initialRoute = { lang: 'en', id: null, explicit: f
             <div className="entry-meta"><time dateTime={article.date}>{dateLabel(article.date, lang)}</time><span>{article.minutes} min read</span></div>
             <h2>{article.title}</h2><p className="article-deck">{article.description}</p>
             <div className="article-body" dangerouslySetInnerHTML={{ __html: article.html }} />
-            <footer className="article-footer"><span>Ilia Domyshev</span><a href="https://www.linkedin.com/in/domyshev-ilia/">Continue the conversation on LinkedIn</a></footer>
+            <footer className="article-footer"><span>Ilia Domyshev</span><a href={article.discussionUrl ?? "https://www.linkedin.com/in/domyshev-ilia/"}>Continue the conversation on LinkedIn</a></footer>
           </article>
         </div>
       </aside>}
